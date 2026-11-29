@@ -67,7 +67,7 @@ TataPlay-Retention-Copilot/
 ### 2. Clone the repository
 
 ```bash
-git clone <YOUR_PUBLIC_GITHUB_REPOSITORY_URL>
+git clone https://github.com/sahil2509freelancing-svg/TataPlay-Retention-Copilot.git
 cd TataPlay-Retention-Copilot
 ```
 
@@ -479,3 +479,4 @@ The offline mock LLM is used through `llm_client.py`, so the application does no
 **Data:** Synthetic educational dataset  
 **Currency:** Indian Rupees (INR)  
 **LLM:** Supplied offline mock implementation
+
