@@ -29,3 +29,6 @@ desktop.ini
 
 # Generated ChromaDB index (recreated by policy_rag.py)
 outputs/policy_chroma_db/
+
+# Local code audit archive
+code_audit.zip

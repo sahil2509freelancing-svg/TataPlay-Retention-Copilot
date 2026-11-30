@@ -16,6 +16,8 @@ from copilot import (
     get_retention_brief,
 )
 
+from src.policy_rag import build_policy_index
+
 
 # --------------------------------------------------
 # PAGE CONFIGURATION
@@ -43,6 +45,7 @@ RECHARGES_PATH = ROOT_DIR / "data" / "clean" / "recharges_clean.csv"
 
 @st.cache_data
 def load_subscriber_data():
+
     subscribers = pd.read_csv(SUBSCRIBERS_PATH)
     plans = pd.read_csv(PLANS_PATH)
     recharges = pd.read_csv(RECHARGES_PATH)
@@ -52,14 +55,27 @@ def load_subscriber_data():
 
 @st.cache_resource
 def load_resources():
+
     ticket_classifier = load_ticket_classifier()
     retention_briefs = load_retention_briefs()
 
-    return ticket_classifier, retention_briefs
+    # Build and load the policy retrieval index.
+    _, policy_collection = build_policy_index()
+
+    return (
+        ticket_classifier,
+        retention_briefs,
+        policy_collection,
+    )
 
 
 subscribers, plans, recharges = load_subscriber_data()
-ticket_classifier, retention_briefs = load_resources()
+
+(
+    ticket_classifier,
+    retention_briefs,
+    policy_collection,
+) = load_resources()
 
 
 # --------------------------------------------------
@@ -67,28 +83,37 @@ ticket_classifier, retention_briefs = load_resources()
 # --------------------------------------------------
 
 def format_currency(value):
-    if pd.isna(value):
+
+    if value is None or pd.isna(value):
         return "N/A"
 
     return f"₹{float(value):,.2f}"
 
 
 def format_yes_no(value):
-    if pd.isna(value):
+
+    if value is None or pd.isna(value):
         return "N/A"
 
     if isinstance(value, str):
-        return "Yes" if value.strip().lower() in ("yes", "true", "1") else "No"
+        return (
+            "Yes"
+            if value.strip().lower() in ("yes", "true", "1")
+            else "No"
+        )
 
     return "Yes" if bool(value) else "No"
 
 
 def get_retention_data(subscriber_id):
+
     if isinstance(retention_briefs, dict):
         return retention_briefs.get(subscriber_id)
 
     if isinstance(retention_briefs, list):
+
         for brief in retention_briefs:
+
             if brief.get("subscriber_id") == subscriber_id:
                 return brief
 
@@ -114,7 +139,10 @@ page = st.sidebar.radio(
 )
 
 st.sidebar.divider()
-st.sidebar.caption("Built using Machine Learning, NLP and RAG")
+
+st.sidebar.caption(
+    "Built using Machine Learning, NLP and RAG"
+)
 
 
 # --------------------------------------------------
@@ -123,7 +151,9 @@ st.sidebar.caption("Built using Machine Learning, NLP and RAG")
 
 if page == "Dashboard":
 
-    st.title("📺 Tata Play Subscriber Retention & Support Copilot")
+    st.title(
+        "📺 Tata Play Subscriber Retention & Support Copilot"
+    )
 
     st.markdown(
         """
@@ -136,10 +166,25 @@ if page == "Dashboard":
 
     col1, col2, col3, col4 = st.columns(4)
 
-    col1.metric("Total Subscribers", f"{len(subscribers):,}")
-    col2.metric("Support Features", "5")
-    col3.metric("Total Recharge Records", f"{len(recharges):,}")
-    col4.metric("Available Plans", f"{len(plans):,}")
+    col1.metric(
+        "Total Subscribers",
+        f"{len(subscribers):,}",
+    )
+
+    col2.metric(
+        "Support Features",
+        "5",
+    )
+
+    col3.metric(
+        "Total Recharge Records",
+        f"{len(recharges):,}",
+    )
+
+    col4.metric(
+        "Available Plans",
+        f"{len(plans):,}",
+    )
 
     st.divider()
 
@@ -148,6 +193,7 @@ if page == "Dashboard":
     col1, col2 = st.columns(2)
 
     with col1:
+
         st.markdown(
             """
             ### 🔎 Subscriber Search
@@ -168,6 +214,7 @@ if page == "Dashboard":
         )
 
     with col2:
+
         st.markdown(
             """
             ### 📊 Retention Brief
@@ -198,7 +245,9 @@ if page == "Dashboard":
 
 elif page == "Subscriber Search":
 
-    st.title("🔎 Subscriber Search & Customer Profile")
+    st.title(
+        "🔎 Subscriber Search & Customer Profile"
+    )
 
     st.write(
         "Search using a subscriber ID to retrieve the complete "
@@ -214,29 +263,42 @@ elif page == "Subscriber Search":
 
     if search_query:
 
-        all_ids = subscribers["subscriber_id"].astype(str).str.upper()
+        all_ids = (
+            subscribers["subscriber_id"]
+            .astype(str)
+            .str.upper()
+        )
 
-        # First check for an exact match.
+        # First check for an exact subscriber ID.
         exact_matches = subscribers[
             all_ids == search_query
         ]
 
-        # If no exact match exists, search IDs starting with the input.
+        # If there is no exact match, search by prefix.
         if not exact_matches.empty:
+
             matching_subscribers = exact_matches
+
         else:
+
             matching_subscribers = subscribers[
-                all_ids.str.startswith(search_query, na=False)
+                all_ids.str.startswith(
+                    search_query,
+                    na=False,
+                )
             ]
 
         if matching_subscribers.empty:
 
-            st.warning("No matching subscribers found.")
+            st.warning(
+                "No matching subscribers found."
+            )
 
         else:
 
             st.success(
-                f"{len(matching_subscribers)} matching subscriber(s) found."
+                f"{len(matching_subscribers)} matching "
+                "subscriber(s) found."
             )
 
             matching_ids = (
@@ -260,6 +322,7 @@ elif page == "Subscriber Search":
 
                 subscriber = subscriber_row.to_dict()
 
+                # Retrieve subscription plan.
                 plan_matches = plans[
                     plans["plan_id"].astype(str)
                     == str(subscriber.get("plan_id"))
@@ -271,20 +334,26 @@ elif page == "Subscriber Search":
                     else {}
                 )
 
+                # Retrieve recharge history.
                 subscriber_recharges = recharges[
                     recharges["subscriber_id"].astype(str)
                     == selected_subscriber_id
                 ].copy()
 
                 if not subscriber_recharges.empty:
-                    subscriber_recharges["recharge_date"] = pd.to_datetime(
-                        subscriber_recharges["recharge_date"],
-                        errors="coerce",
+
+                    subscriber_recharges["recharge_date"] = (
+                        pd.to_datetime(
+                            subscriber_recharges["recharge_date"],
+                            errors="coerce",
+                        )
                     )
 
-                    subscriber_recharges = subscriber_recharges.sort_values(
-                        "recharge_date",
-                        ascending=False,
+                    subscriber_recharges = (
+                        subscriber_recharges.sort_values(
+                            "recharge_date",
+                            ascending=False,
+                        )
                     )
 
                 st.divider()
@@ -293,9 +362,11 @@ elif page == "Subscriber Search":
                     f"👤 Customer Profile: {selected_subscriber_id}"
                 )
 
-                # PERSONAL INFORMATION
+                # 1. PERSONAL INFORMATION
 
-                st.subheader("1. Personal Information")
+                st.subheader(
+                    "1. Personal Information"
+                )
 
                 col1, col2, col3 = st.columns(3)
 
@@ -316,9 +387,11 @@ elif page == "Subscriber Search":
 
                 st.divider()
 
-                # SUBSCRIPTION DETAILS
+                # 2. SUBSCRIPTION DETAILS
 
-                st.subheader("2. Subscription Details")
+                st.subheader(
+                    "2. Subscription Details"
+                )
 
                 col1, col2, col3 = st.columns(3)
 
@@ -347,7 +420,10 @@ elif page == "Subscriber Search":
                 col2.metric(
                     "Monthly Plan Price",
                     format_currency(
-                        plan.get("monthly_price_inr", float("nan"))
+                        plan.get(
+                            "monthly_price_inr",
+                            float("nan"),
+                        )
                     ),
                 )
 
@@ -358,14 +434,18 @@ elif page == "Subscriber Search":
 
                 st.write(
                     "**HD Included:**",
-                    format_yes_no(plan.get("hd_included")),
+                    format_yes_no(
+                        plan.get("hd_included")
+                    ),
                 )
 
                 st.divider()
 
-                # PAYMENT AND ACCOUNT DETAILS
+                # 3. PAYMENT AND ACCOUNT DETAILS
 
-                st.subheader("3. Payment & Account Details")
+                st.subheader(
+                    "3. Payment & Account Details"
+                )
 
                 col1, col2, col3 = st.columns(3)
 
@@ -392,7 +472,9 @@ elif page == "Subscriber Search":
 
                 col1.metric(
                     "Auto Renewal",
-                    format_yes_no(subscriber.get("auto_renew")),
+                    format_yes_no(
+                        subscriber.get("auto_renew")
+                    ),
                 )
 
                 col2.metric(
@@ -404,43 +486,62 @@ elif page == "Subscriber Search":
 
                 st.divider()
 
-                # VIEWING BEHAVIOUR
+                # 4. VIEWING BEHAVIOUR
 
-                st.subheader("4. Viewing Behaviour")
+                st.subheader(
+                    "4. Viewing Behaviour"
+                )
 
                 col1, col2, col3, col4 = st.columns(4)
 
                 col1.metric(
                     "Hours Watched / Week",
-                    subscriber.get("hours_watched_per_week", "N/A"),
+                    subscriber.get(
+                        "hours_watched_per_week",
+                        "N/A",
+                    ),
                 )
 
                 col2.metric(
                     "HD Hours / Week",
-                    subscriber.get("hd_hours_per_week", "N/A"),
+                    subscriber.get(
+                        "hd_hours_per_week",
+                        "N/A",
+                    ),
                 )
 
                 col3.metric(
                     "Sports Hours / Week",
-                    subscriber.get("sports_hours_per_week", "N/A"),
+                    subscriber.get(
+                        "sports_hours_per_week",
+                        "N/A",
+                    ),
                 )
 
                 col4.metric(
                     "Channels Watched",
-                    subscriber.get("channels_watched", "N/A"),
+                    subscriber.get(
+                        "channels_watched",
+                        "N/A",
+                    ),
                 )
 
                 st.divider()
 
-                # SUPPORT INFORMATION
+                # 5. CUSTOMER SUPPORT INFORMATION
 
-                st.subheader("5. Customer Support Information")
+                st.subheader(
+                    "5. Customer Support Information"
+                )
 
                 col1, col2 = st.columns(2)
 
                 col1.metric(
                     "Support Calls (Last 90 Days)",
-                    subscriber.get("support_calls_90d", "N/A"),
+                    subscriber.get(
+                        "support_calls_90d",
+                        "N/A",
+                    ),
                 )
 
                 churn_status = (
@@ -457,19 +558,24 @@ elif page == "Subscriber Search":
 
                 st.divider()
 
-                # RECHARGE HISTORY
+                # 6. RECHARGE HISTORY
 
-                st.subheader("6. Recharge History")
+                st.subheader(
+                    "6. Recharge History"
+                )
 
                 if subscriber_recharges.empty:
 
                     st.info(
-                        "No recharge transactions found for this subscriber."
+                        "No recharge transactions found "
+                        "for this subscriber."
                     )
 
                 else:
 
-                    recharge_count = len(subscriber_recharges)
+                    recharge_count = len(
+                        subscriber_recharges
+                    )
 
                     successful_count = (
                         subscriber_recharges["status"]
@@ -512,19 +618,25 @@ elif page == "Subscriber Search":
 
                 st.divider()
 
-                # RETENTION INTELLIGENCE
+                # 7. RETENTION AND CHURN INTELLIGENCE
 
-                st.subheader("7. Retention & Churn Intelligence")
+                st.subheader(
+                    "7. Retention & Churn Intelligence"
+                )
 
-                brief = get_retention_data(selected_subscriber_id)
+                brief = get_retention_data(
+                    selected_subscriber_id
+                )
 
                 if brief:
 
-                    risk_band = brief.get("risk_band", "N/A")
+                    risk_band = brief.get(
+                        "risk_band",
+                        "N/A",
+                    )
 
                     probability = brief.get(
-                        "churn_probability",
-                        None,
+                        "churn_probability"
                     )
 
                     col1, col2, col3 = st.columns(3)
@@ -535,11 +647,14 @@ elif page == "Subscriber Search":
                     )
 
                     if probability is not None:
+
                         col2.metric(
                             "Churn Probability",
                             f"{float(probability) * 100:.2f}%",
                         )
+
                     else:
+
                         col2.metric(
                             "Churn Probability",
                             "N/A",
@@ -547,14 +662,20 @@ elif page == "Subscriber Search":
 
                     col3.metric(
                         "Customer Segment",
-                        brief.get("customer_segment", "N/A"),
+                        brief.get(
+                            "customer_segment",
+                            "N/A",
+                        ),
                     )
 
                     col1, col2, col3 = st.columns(3)
 
                     col1.metric(
                         "Failed Recharges (6 Months)",
-                        brief.get("failed_recharges_6m", "N/A"),
+                        brief.get(
+                            "failed_recharges_6m",
+                            "N/A",
+                        ),
                     )
 
                     col2.metric(
@@ -573,7 +694,9 @@ elif page == "Subscriber Search":
                         ),
                     )
 
-                    st.markdown("**Recommended Retention Action**")
+                    st.markdown(
+                        "**Recommended Retention Action**"
+                    )
 
                     st.info(
                         brief.get(
@@ -584,7 +707,12 @@ elif page == "Subscriber Search":
 
                     st.caption(
                         "Policy Source: "
-                        + str(brief.get("policy_source", "N/A"))
+                        + str(
+                            brief.get(
+                                "policy_source",
+                                "N/A",
+                            )
+                        )
                     )
 
                 else:
@@ -598,7 +726,9 @@ elif page == "Subscriber Search":
 
                 # COMPLETE CUSTOMER RECORD
 
-                with st.expander("View Complete Raw Subscriber Record"):
+                with st.expander(
+                    "View Complete Raw Subscriber Record"
+                ):
 
                     st.json(subscriber)
 
@@ -609,7 +739,9 @@ elif page == "Subscriber Search":
 
 elif page == "Ticket Classification":
 
-    st.title("🎫 Customer Ticket Classification")
+    st.title(
+        "🎫 Customer Ticket Classification"
+    )
 
     st.write(
         "Enter a customer complaint to classify the ticket "
@@ -625,22 +757,31 @@ elif page == "Ticket Classification":
         height=150,
     )
 
-    if st.button("Classify Ticket", type="primary"):
+    if st.button(
+        "Classify Ticket",
+        type="primary",
+    ):
 
         if not complaint.strip():
 
-            st.warning("Please enter a customer complaint.")
+            st.warning(
+                "Please enter a customer complaint."
+            )
 
         else:
 
-            with st.spinner("Analyzing customer complaint..."):
+            with st.spinner(
+                "Analyzing customer complaint..."
+            ):
 
                 result = classify_and_extract_ticket(
                     ticket_classifier,
                     complaint,
                 )
 
-            st.subheader("Classification Result")
+            st.subheader(
+                "Classification Result"
+            )
 
             if isinstance(result, dict):
 
@@ -661,7 +802,9 @@ elif page == "Ticket Classification":
 
 elif page == "Policy Assistant":
 
-    st.title("📚 Customer Policy Assistant")
+    st.title(
+        "📚 Customer Policy Assistant"
+    )
 
     st.write(
         "Ask questions about subscriber policies, "
@@ -677,19 +820,31 @@ elif page == "Policy Assistant":
         height=120,
     )
 
-    if st.button("Get Policy Answer", type="primary"):
+    if st.button(
+        "Get Policy Answer",
+        type="primary",
+    ):
 
         if not question.strip():
 
-            st.warning("Please enter a question.")
+            st.warning(
+                "Please enter a question."
+            )
 
         else:
 
-            with st.spinner("Searching policy documents..."):
+            with st.spinner(
+                "Searching policy documents..."
+            ):
 
-                answer = answer_policy_question(question)
+                answer = answer_policy_question(
+                    policy_collection,
+                    question,
+                )
 
-            st.subheader("Policy Answer")
+            st.subheader(
+                "Policy Answer"
+            )
 
             st.write(answer)
 
@@ -700,7 +855,9 @@ elif page == "Policy Assistant":
 
 elif page == "Retention Brief":
 
-    st.title("📊 Subscriber Retention Brief")
+    st.title(
+        "📊 Subscriber Retention Brief"
+    )
 
     st.write(
         "Generate a retention recommendation using a subscriber ID."
@@ -712,11 +869,16 @@ elif page == "Retention Brief":
         key="retention_subscriber_id",
     ).strip().upper()
 
-    if st.button("Generate Retention Brief", type="primary"):
+    if st.button(
+        "Generate Retention Brief",
+        type="primary",
+    ):
 
         if not subscriber_id:
 
-            st.warning("Please enter a subscriber ID.")
+            st.warning(
+                "Please enter a subscriber ID."
+            )
 
         else:
 
@@ -727,15 +889,24 @@ elif page == "Retention Brief":
 
             if matching.empty:
 
-                st.error("Subscriber ID not found.")
+                st.error(
+                    "Subscriber ID not found."
+                )
 
             else:
 
-                with st.spinner("Generating retention brief..."):
+                with st.spinner(
+                    "Generating retention brief..."
+                ):
 
-                    brief = get_retention_brief(subscriber_id)
+                    brief = get_retention_brief(
+                        retention_briefs,
+                        subscriber_id,
+                    )
 
-                st.subheader("Retention Recommendation")
+                st.subheader(
+                    "Retention Recommendation"
+                )
 
                 if isinstance(brief, dict):
 
@@ -744,6 +915,13 @@ elif page == "Retention Brief":
                         st.write(
                             f"**{key.replace('_', ' ').title()}:** {value}"
                         )
+
+                elif brief is None:
+
+                    st.warning(
+                        "The retention brief function returned no data. "
+                        "Check the return statement in copilot.py."
+                    )
 
                 else:
 

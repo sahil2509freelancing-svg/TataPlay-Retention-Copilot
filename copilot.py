@@ -132,9 +132,7 @@ def answer_policy_question(collection, question):
     ]
 
     if not relevant_chunks:
-        print("\nAnswer:")
-        print("I don't have enough information to answer that.")
-        return
+        return "I don't have enough information to answer that."
 
     context_parts = []
 
@@ -155,8 +153,7 @@ def answer_policy_question(collection, question):
             )
 
     if not context_parts:
-        print("\nNo readable policy context was retrieved.")
-        return
+        return "No readable policy context was retrieved."
 
     context = "\n\n".join(context_parts)
 
@@ -257,6 +254,8 @@ def answer_policy_question(collection, question):
     for source in displayed_sources:
         print("-", source)
 
+    return final_answer
+
 
 # =========================================================
 # FEATURE 3: RETENTION BRIEF LOOKUP
@@ -297,8 +296,7 @@ def get_retention_brief(briefs, subscriber_id):
     print("=" * 60)
 
     if brief is None:
-        print("Subscriber ID not found.")
-        return
+        return None
 
     print("Subscriber ID:", brief["subscriber_id"])
     print("Risk band:", brief["risk_band"])
@@ -326,6 +324,8 @@ def get_retention_brief(briefs, subscriber_id):
 
     print("\nPolicy source:")
     print(brief["policy_source"])
+
+    return brief
 
 
 # =========================================================
